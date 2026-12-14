@@ -9,6 +9,9 @@ namespace ApiBureau.Devyce.Api.Extensions;
 /// </summary>
 public static class ServiceExtensions
 {
+    private static readonly TimeSpan _attemptTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan _totalTimeout = TimeSpan.FromSeconds(90);
+
     /// <summary>
     /// Registers Devyce client services and binds <see cref="DevyceSettings"/> from configuration.
     /// </summary>
@@ -32,13 +35,22 @@ public static class ServiceExtensions
                 client.DefaultRequestHeaders.Add("X-API-Key", settings.ApiKey);
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("ApiBureau.Devyce.Api/1.0");
             })
-            .AddPolicyHandler(Policy.TimeoutAsync<HttpResponseMessage>(TimeSpan.FromSeconds(20)))
-            .AddTransientHttpErrorPolicy(pb => pb.WaitAndRetryAsync(
-            [
-                TimeSpan.FromMilliseconds(200),
-                TimeSpan.FromSeconds(1),
-                TimeSpan.FromSeconds(3)
-            ]));
+            // Total timeout, retry, circuit breaker and per-attempt timeout, in that order. An attempt that times out
+            // or fails with a transient error (5xx, 408, 429, network) is retried up to three times; every request
+            // is a GET, so retrying is safe. All attempts and delays together stay under the total timeout, which is
+            // below HttpClient's default 100 seconds.
+            .AddStandardResilienceHandler(options =>
+            {
+                options.AttemptTimeout.Timeout = _attemptTimeout;
+                options.TotalRequestTimeout.Timeout = _totalTimeout;
+                options.Retry.MaxRetryAttempts = 3;
+                options.Retry.Delay = TimeSpan.FromMilliseconds(500);
+                options.Retry.BackoffType = DelayBackoffType.Exponential;
+                options.Retry.UseJitter = true;
+
+                // Must be at least twice the attempt timeout
+                options.CircuitBreaker.SamplingDuration = _attemptTimeout * 2;
+            });
 
         services.AddSingleton<IDevyceClient, DevyceClient>();
 

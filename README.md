@@ -73,7 +73,12 @@ A lightweight C# client library and CLI tool for rapid prototyping and onboardin
   // Get calls within a date range
   var query = new CallQuery(startDate, endDate);
   var calls = await client.Calls.GetPageAsync(query);
+
+  // Get a short-lived link to a call's recording (null when there is none), then download it
+  // with a client that does not send the API key
+  var link = await client.Calls.GetRecordingLinkAsync(call.Id);
   ```
+  - `RecordingLinkUrl` on a call is set when it has a recording and is safe to store; `RecordingUrl` is deprecated and stops working on 11 January 2027.
 - Contacts Endpoint
   - Manage contact information.
   ```csharp

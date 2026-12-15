@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace ApiBureau.Devyce.Api.Endpoints;
 
 /// <summary>
@@ -72,5 +74,32 @@ public sealed class CallEndpoint
         }
 
         return allCalls;
+    }
+
+    /// <summary>
+    /// Asks for a short-lived link to the call's recording.
+    /// </summary>
+    /// <remarks>
+    /// Download the returned <see cref="RecordingLinkDto.Url"/> with a client that does not send the API key; the
+    /// download fails if it does. A 503 from Devyce is retried by the resilience handler.
+    /// </remarks>
+    /// <param name="callId">The Devyce call identifier.</param>
+    /// <param name="cancellationToken">A token to observe for cancellation.</param>
+    /// <returns>The link, or null when the call has no recording or the organisation hides recordings (404).</returns>
+    public async Task<RecordingLinkDto?> GetRecordingLinkAsync(string callId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+
+        try
+        {
+            return await _httpClient.GetAsync<RecordingLinkDto>(
+                $"{ResourcePath}/{Uri.EscapeDataString(callId)}/Recording",
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
     }
 }
